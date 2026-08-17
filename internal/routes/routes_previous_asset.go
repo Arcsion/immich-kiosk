@@ -201,7 +201,7 @@ func getHistoryAsset(requestConfig config.Config, com *common.Common, requestID,
 
 		// Image processing isn't required for video, audio, or other types.
 		// If preview fails for an image, return error; for other types, proceed.
-		imgBytes, _, previewErr := asset.ImagePreview()
+		imgBytes, contentType, previewErr := asset.ImagePreview()
 		if previewErr != nil {
 			switch asset.Type {
 			case immich.ImageType:
@@ -210,6 +210,13 @@ func getHistoryAsset(requestConfig config.Config, com *common.Common, requestID,
 			case immich.VideoType, immich.AudioType, immich.OtherType:
 				return nil
 			}
+		}
+
+		// AVIF originals cannot be decoded by kiosk; pass the raw bytes through
+		// to the browser via the /image endpoint instead.
+		if strings.EqualFold(contentType, kiosk.MimeTypeAvif) {
+			imgString = fmt.Sprintf("/image/%s?use_original_image=true", asset.ID)
+			return nil
 		}
 
 		img, mimeType, byteErr := utils.BytesToImage(imgBytes, requestConfig.UseOriginalImage)

@@ -65,7 +65,7 @@ const (
 	MimeTypePng  string = "image/png"
 	MimeTypeGif  string = "image/gif"
 	MimeTypeWebp string = "image/webp"
-	MimeTypeAvif string = "image/avif" // currently unsupported
+	MimeTypeAvif string = "image/avif" // passed through to the browser (custom build: AVIF originals are served raw, no server-side decode)
 	MimeTypeBmp  string = "image/bmp"  // currently unsupported
 
 	StatusStopHTMXPolling = 286
@@ -78,6 +78,7 @@ var (
 		MimeTypePng,
 		MimeTypeGif,
 		MimeTypeWebp,
+		MimeTypeAvif,
 	}
 
 	DebugID = lipgloss.NewStyle().Bold(true).Padding(0, 1).Foreground(lipgloss.Color("#000000")).Background(lipgloss.Color("#1ed2bb")).Render("KIOSK")

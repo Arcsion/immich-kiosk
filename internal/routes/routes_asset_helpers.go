@@ -374,14 +374,28 @@ func retrieveImage(immichAsset *immich.Asset, pickedAsset utils.WeightedAsset, a
 	}
 }
 
+// avifPassthrough is a marker image returned when an asset is an AVIF original.
+// Kiosk has no AVIF decoder, so the caller serves the raw bytes to the browser
+// (which renders AVIF natively) via the /image endpoint instead of trying to
+// process the image server-side.
+type avifPassthrough struct {
+	image.Image
+}
+
 // fetchImagePreview retrieves and decodes an image preview from the given Immich asset, optionally applying EXIF orientation correction.
 // Returns the processed image or an error if retrieval or decoding fails.
 func fetchImagePreview(immichAsset *immich.Asset, isOriginal bool, requestID, deviceID string, isPrefetch bool) (image.Image, error) {
 	imageGet := time.Now()
 
-	imgBytes, _, err := immichAsset.ImagePreview()
+	imgBytes, contentType, err := immichAsset.ImagePreview()
 	if err != nil {
 		return nil, fmt.Errorf("getting image preview: %w", err)
+	}
+
+	// AVIF originals cannot be decoded by kiosk's image pipeline; mark the asset
+	// as a pass-through so the caller can serve the raw bytes to the browser.
+	if strings.EqualFold(contentType, kiosk.MimeTypeAvif) {
+		return avifPassthrough{}, nil
 	}
 
 	img, _, err := utils.BytesToImage(imgBytes, isOriginal)
@@ -622,6 +636,17 @@ func processViewImageData(requestConfig config.Config, c common.ContextCopy, isP
 	img, err := processAsset(&immichAsset, requestConfig, metadata.requestID, metadata.deviceID, metadata.urlString, isPrefetch)
 	if err != nil {
 		return common.ViewImageData{}, fmt.Errorf("selecting asset: %w", err)
+	}
+
+	// AVIF originals cannot be decoded by kiosk. Serve the raw bytes via the
+	// /image endpoint instead (browsers render AVIF natively); server-side
+	// processing (resize/blur/effects) is skipped for these assets.
+	if _, isAvifPassthrough := img.(avifPassthrough); isAvifPassthrough {
+		return common.ViewImageData{
+			ImmichAsset: immichAsset,
+			ImageData:   fmt.Sprintf("/image/%s?use_original_image=true", immichAsset.ID),
+			User:        immichAsset.SelectedUser(),
+		}, nil
 	}
 
 	// Handle face detection and smart zoom
